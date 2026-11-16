@@ -1,0 +1,10 @@
+data/
+results/
+scratch/
+*.maegz
+*.mae
+*.sdf
+*.pdb
+*.cms
+*.trj/
+*.log
