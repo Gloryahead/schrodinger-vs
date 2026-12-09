@@ -93,72 +93,94 @@ desmond_gpgpu             glide_sp_docking         primex_main
 glide_core_hopping
 ```
 
-### **Prime is NOT licensed.** The earlier "PRIME 3" count was wrong.
+The other 40 features:
 
-All three hits were **PrimeX** — `primex_main`, `primex_ligprep_epik`,
-`glide_primex_ligfit` — which is the **crystallographic ligand-fitting and X-ray refinement
-product**, a different product from **Prime** (protein structure prediction, loop and
-side-chain refinement, MM-GBSA). There is **no `prime_main`** among the 50 features. My
-keyword grep matched a substring and I reported the result without checking the names; the
-names say otherwise.
+```
+adme_perm        canvas_shared    jaguar_qsite     phase_dbsearch   phase_selectivity  psp_rb
+autoqsar_main    epik_main        knime_main       phase_feature    psp_bb             psp_ska
+canvas_elements  ffld_opls_main   ligprep_main     phase_fqsar      psp_fr             psp_ssp
+canvas_full      impact_main      maestro_main     phase_partition  psp_plop           psp_sta
+canvas_main      jaguar_main      mmlibs           phase_qsar       psp_plop_membrane  psp_sta_gpcr
+                 jaguar_pka       mmod_confgen     phase_scoring
+                                  mmod_macromodel
+                                  mmod_mbae
+                                  phase_core_hopping
+                                  phase_dbcreate
+                                  qikprop_main
+                                  shape_screen
+                                  sitemap_main
+```
 
-### Corrected capability set
+### Correction: **Prime IS licensed** — as the `psp_*` family
+
+An earlier version of this file concluded Prime was absent. That was wrong, twice over:
+first a keyword count matched **PrimeX** (`primex_*`, the X-ray refinement product) and was
+read as Prime; then the conclusion "no Prime" was drawn from a grep over a *filtered subset*
+of the features rather than all 50.
+
+Prime's license features are named for its internal name, **PSP** (Prime Structure
+Prediction): `psp_plop` (PLOP, the loop-prediction engine), `psp_plop_membrane`, `psp_fr`,
+`psp_rb`, `psp_bb`, `psp_ssp`, `psp_ska`, `psp_sta`, `psp_sta_gpcr`. The install directory
+`psp-v7.9` is the same product. Confirmed behaviourally: `$SCHRODINGER/prime_mmgbsa -h`
+returns usage and exit 0.
+
+*Caveat: printing usage does not by itself prove a license check-out, since many tools emit
+usage before licensing. The `psp_*` features are the real evidence; a trivial MM-GBSA job
+on one complex is the definitive test.*
+
+*The mapping of individual `psp_*` features to Prime sub-capabilities beyond `psp_plop` is
+inferred from naming and is **not verified**.*
+
+### Capability set (from all 50 features)
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Glide HTVS / SP / XP | **Available** | `glide_main`, `glide_sp_docking`, `glide_xp_docking` |
+| Glide HTVS / SP / XP | **Available** | `glide_main`, `glide_sp_docking`, `glide_xp_docking`, `impact_main` |
 | Glide core hopping, CombiGlide | Available | `glide_core_hopping`, `combiglide_*` |
+| **Prime** | **Available** | `psp_*` family |
+| **Prime MM-GBSA** | **Available** | `prime_mmgbsa` runs; Prime licensed |
+| **Prime loop / side-chain refinement (M1)** | **Available** | `psp_plop` |
+| **Induced Fit Docking** | **Expected available** | needs Glide + Prime, both licensed — confirm with a test job |
 | Desmond MD | **Available, GPU only** | `desmond_gpgpu` — **no CPU Desmond feature** |
-| SiteMap | Available | 1 feature |
-| LigPrep, Epik | Available | 2 each (one of each is the PrimeX-bound variant) |
-| QikProp, Canvas, Phase, KNIME | Available | 1 / 4 / 9 / 1 |
-| PrimeX | Available | not useful here — X-ray refinement |
-| **Prime** | **ABSENT** | no `prime_main` |
-| **Prime MM-GBSA** | **ABSENT** (follows from Prime) | `prime_mmgbsa` requires a Prime license |
-| **Induced Fit Docking** | **ABSENT** (follows from Prime) | IFD consumes Glide **and Prime** |
-| **FEP+ / absolute-binding FEP** | **ABSENT** | no FEP features |
-| **WaterMap** | **ABSENT** | no WaterMap features |
-| **MxMD** | **Probably absent** | no MXMD feature; may ride `desmond_gpgpu` — settle with a test job |
+| SiteMap | Available | `sitemap_main` |
+| LigPrep, Epik | Available | `ligprep_main`, `epik_main` |
+| QikProp, structure-based ADME | Available | `qikprop_main`, `adme_perm` |
+| Canvas, Phase, shape screening | Available | `canvas_*`, `phase_*`, `shape_screen` |
+| MacroModel, ConfGen | Available | `mmod_macromodel`, `mmod_confgen`, `mmod_mbae` |
+| **Jaguar (QM), pKa, QSite (QM/MM)** | **Available** | `jaguar_main`, `jaguar_pka`, `jaguar_qsite` |
+| AutoQSAR | Available | `autoqsar_main` |
+| OPLS force field | Available | `ffld_opls_main` |
+| PrimeX | Available | X-ray refinement; not needed here |
+| **FEP+ / absolute-binding FEP** | **ABSENT** | no FEP feature anywhere in the 50 |
+| **WaterMap** | **ABSENT** | no WaterMap feature anywhere in the 50 |
+| **MxMD** | **No dedicated feature** | may run on `desmond_gpgpu`; settle with a test job |
+| Covalent docking | No dedicated feature | may run on Glide features; test if needed |
 
-### Consequences for the pipeline — these are structural
+### Consequences for the pipeline
 
-1. **M4 loses MM-GBSA rescoring.** This is not a nice-to-have; it is the standard
-   post-docking filter in the `CLAUDE.md` cascade, and the main defence against raw Glide
-   score artifacts. Replacements available here: Glide XP with explicit pose inspection,
-   `ligand_strain` for strain filtering, ensemble re-docking for pose consistency, and
-   Phase/shape scoring as an orthogonal, uncorrelated ranking signal.
-2. **M4 loses Induced Fit Docking.** No receptor-flexibility treatment via IFD. Mitigation:
-   **ensemble docking** against MD-derived receptor conformers, which the cryptic-pocket
-   work produces anyway and which is arguably more transparent.
-3. **M1 loses Prime loop and side-chain reconstruction.** The Protein Preparation Wizard's
-   missing-loop building uses Prime. Structures with gaps near the site must therefore be
-   **selected around, not repaired** — a real constraint on which PDB entries are usable.
-4. **M5 loses FEP+ and WaterMap** (see above). Minor here: FEP+ needs a congeneric series
-   with experimental benchmarks, which this project does not have.
-5. **Desmond is GPU-only**, so all MD runs through `gpu_standard` / `gpu_windfall`, and
-   `desmond_gpgpu` token count caps how many replicates run concurrently.
+The `CLAUDE.md` cascade is **intact**: prepare (Prime-backed), dock (Glide HTVS→SP→XP),
+rescore (MM-GBSA), refine (IFD, pending confirmation), simulate (Desmond), filter (QikProp),
+cluster (Canvas). The M8 scoring template needs **no structural rebuild** — only the FEP+
+criterion is removed and its weight renormalised across the rest, with omics already moved
+to target level per `REVIEW_fus_als_diagram.md` §5.
 
-### Scoring must be rebuilt, not patched
+What is genuinely lost, confirmed across all 50 features:
 
-The `CLAUDE.md` §3 M8 template allocates **docking 20, MM-GBSA 20, MD stability 15, FEP+ 15,
-ADME/CNS 10, omics 10, project-specific 10**. Two of those criteria — **35% of the total** —
-cannot be computed here, and omics was already removed from per-compound scoring by
-`REVIEW_fus_als_diagram.md` §5. Renormalising the remainder would leave docking score
-dominant, which is precisely the failure mode MM-GBSA existed to dampen.
+1. **FEP+ and absolute-binding FEP.** Minor here — FEP+ requires a congeneric series with
+   experimental benchmarks, and this project has neither.
+2. **WaterMap**, so hydration-site thermodynamics drops out of M5. It was a supporting
+   analysis, not a ranking score.
+3. **MxMD has no feature of its own.** Still possibly runnable on `desmond_gpgpu`. The
+   licensed-only fallback in `M0_site_reassessment.md` §3 stands either way.
 
-A starting proposal to adapt, **not a recommendation**, using only what is licensed:
+Genuine constraint worth keeping in view: **Desmond is GPU-only**, so all MD goes through
+`gpu_standard` / `gpu_windfall` and the `desmond_gpgpu` token count caps concurrent
+replicates — which matters directly for the ≥3-replicate requirement.
 
-| Criterion | Weight | Source |
-| --- | --- | --- |
-| Glide XP score, ligand-efficiency-normalised | 25 | Glide |
-| Pose quality / interaction persistence across the receptor ensemble | 20 | ensemble docking |
-| MD pose stability (ligand RMSD, interaction persistence) | 20 | Desmond |
-| Ligand strain | 10 | `ligand_strain` |
-| Orthogonal shape/pharmacophore agreement | 10 | Phase / shape_screen |
-| ADME / CNS MPO | 15 | QikProp |
-
-Hard filters (PAINS, reactives, liabilities) remove compounds rather than down-weighting
-them, per `CLAUDE.md` §3 M8, and a sensitivity analysis over these weights is mandatory.
+**Unexpected capability worth noting:** `jaguar_main`, `jaguar_pka` and `jaguar_qsite` mean
+quantum mechanics is available — useful for ligand strain, charge derivation and
+protonation-state questions, and a credible partial substitute for some of what MM-GBSA and
+WaterMap would have provided.
 
 ## Gotcha: the `SLM_` prefix (cost us one false alarm)
 
