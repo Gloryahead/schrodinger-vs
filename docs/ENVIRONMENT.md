@@ -27,6 +27,9 @@ it is **observed**, not assumed. Nothing has been executed yet.
 | License entitlement | group `schrodinger-lic` |
 | `SCHROD_LICENSE_FILE` | **empty** — licensing resolves some other way |
 | License file seen | `dhbshrodinger2_53001.serverid.lic` (port 53001 implies a license *server*) |
+| License server | **`*2.pharmacy.arizona.edu`** — a **College of Pharmacy** server (`licadmin debug-sources`; the hostname and port are partly redacted by the tool's own output). Consistent with the departmental deployment. |
+| Local entitlements | none — licensing is **server-based only**, so network reachability from a compute node is a real failure mode to test |
+| License utilities | `licadmin` has **no** status command. `$SCHRODINGER/utilities/` has **`lictest`**, **`licutil`**, `flexlm_sensor.pl`, `slurm-license-sensor`, `pbs_lic_sensor.pl` |
 | License check-out | **NOT YET VERIFIED** — entitlement is not proof that this install reaches a working server |
 
 ### Components present in this build
