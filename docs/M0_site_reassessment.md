@@ -81,7 +81,29 @@ persists across a conformational ensemble:
    against; a site that appears in one frame is noise.
 4. Consider **mixed-solvent / cosolvent MD**, which is the established method for exactly
    this problem — probe molecules find cryptic sub-pockets that geometric detectors miss.
-   *Verify availability and protocol in your installed release before planning it.*
+
+### Licensing update, 2026-12-09 — MxMD may not be available
+
+`mxmd` is **installed** on Puma but **no `MXMD` license feature exists** among the 50
+licensed features (`ENVIRONMENT.md`). That is not yet decisive, because MxMD is a
+Desmond-based workflow and may run on Desmond's licensed feature, as Prime MM-GBSA and IFD
+do on theirs. **Settle it with one trivial job before building a plan on it.**
+
+**Fallback, using only components confirmed licensed** (Desmond + SiteMap + Glide + Canvas):
+
+1. Run plain explicit-solvent **Desmond** MD on the NTD and the tandem RRMs — ≥3 replicates,
+   different seeds, from several starting structures (2N4P, 5MDI, 4BS2, AF2 models).
+2. Run **SiteMap** across extracted frames rather than on a single conformer.
+3. Report **site persistence** as a percentage of frames across replicates and starting
+   structures.
+4. If cosolvent probing is wanted and MxMD is unavailable, a mixed-solvent box can be built
+   manually in Desmond's System Builder with a cosolvent species. This is more work and more
+   protocol decisions to justify, but it uses only the licensed Desmond feature — and being
+   explicit about the protocol is arguably better for publication than a black-box workflow.
+
+This fallback is weaker than MxMD at finding small cryptic sub-pockets, and the report must
+say so. It still answers the question that matters: **does a site persist, or does it move
+with the conformer?**
 
 This also gives you the receptor ensemble M4 needs for a flexible site, so it is not extra
 work — it is the work.

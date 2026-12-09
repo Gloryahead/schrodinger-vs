@@ -82,6 +82,56 @@ partitions `standard`, `gpu_standard`, `gpu_windfall`; GPU resource `--gres=gpu:
 partitions. Its first comment reads "Batch submission to ocelote queue", which is stale —
 the entries are Puma. Treat the comments as unreliable and the fields as authoritative.
 
+## Licensed capability set (2026-12-09)
+
+Feature-name keyword counts across the 50 licensed features. **A count is not a verdict** —
+see the caveat below.
+
+| Keyword | Features | Reading |
+| --- | --- | --- |
+| PHASE | 9 | licensed |
+| GLIDE | 7 | licensed — the docking funnel is safe |
+| CANVAS | 4 | licensed — clustering/diversity selection safe |
+| PRIME | 3 | licensed |
+| LIGPREP | 2 | licensed |
+| EPIK | 2 | licensed |
+| DESMOND | 1 | licensed — MD is available |
+| SITEMAP | 1 | licensed — site detection is available |
+| QIKPROP | 1 | licensed |
+| KNIME | 1 | licensed |
+| **MXMD** | **0** | **no dedicated feature — mixed-solvent MD cannot be assumed** |
+| **FEP** | **0** | **no FEP+ and no absolute-binding FEP** |
+| **WATERMAP** | **0** | **no hydration-site analysis** |
+| MMGBSA | 0 | ambiguous — Prime MM-GBSA normally draws on PRIME features |
+| IFD | 0 | ambiguous — Induced Fit Docking normally draws on Glide + Prime features |
+
+### Caveat: a 0 does not always mean unavailable
+
+Several Schrödinger workflows have **no license feature of their own** and consume the
+underlying modules' tokens instead. Prime MM-GBSA on PRIME features and Induced Fit Docking
+on Glide + Prime features are the standard examples, and both show 0 here while their
+parent modules are licensed. The same *may* be true of MxMD, which is a Desmond-based
+workflow.
+
+So the firm conclusions are only these:
+
+- **Certainly available:** Glide (HTVS/SP/XP), Desmond MD, SiteMap, LigPrep, Epik, QikProp,
+  Canvas, Phase.
+- **Certainly absent:** **FEP+**, **absolute-binding FEP**, **WaterMap** — these are
+  standalone licensed products with their own features, and there are none.
+- **To be settled by a trivial test job, not by this table:** MxMD, Prime MM-GBSA, IFD.
+
+### Consequences for the pipeline
+
+1. **M5 loses FEP+ entirely.** No relative or absolute binding free energy. This costs less
+   than it sounds: `CLAUDE.md` §3 M5 restricts FEP+ to congeneric series with experimental
+   benchmarks, and this project has neither. The weighted-score template's 15% FEP+
+   criterion must be **removed and the weights renormalised**, not zero-filled.
+2. **WaterMap is gone**, so hydration-site reasoning drops out of M5.
+3. **The cryptic-pocket plan must be re-planned** if MxMD proves unlicensed — see
+   `M0_site_reassessment.md` §3, which assumed it. A fallback built only on licensed
+   components is given there.
+
 ## Gotcha: the `SLM_` prefix (cost us one false alarm)
 
 `licutil -slurmconf` prepends a prefix to every licserver feature name, **defaulting to
