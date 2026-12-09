@@ -84,53 +84,81 @@ the entries are Puma. Treat the comments as unreliable and the fields as authori
 
 ## Licensed capability set (2026-12-09)
 
-Feature-name keyword counts across the 50 licensed features. **A count is not a verdict** —
-see the caveat below.
+Actual feature names matching DESMOND/GLIDE/PRIME, read from the license:
 
-| Keyword | Features | Reading |
+```
+combiglide_core_hopping   glide_main               glide_xp_docking
+combiglide_main           glide_primex_ligfit      primex_ligprep_epik
+desmond_gpgpu             glide_sp_docking         primex_main
+glide_core_hopping
+```
+
+### **Prime is NOT licensed.** The earlier "PRIME 3" count was wrong.
+
+All three hits were **PrimeX** — `primex_main`, `primex_ligprep_epik`,
+`glide_primex_ligfit` — which is the **crystallographic ligand-fitting and X-ray refinement
+product**, a different product from **Prime** (protein structure prediction, loop and
+side-chain refinement, MM-GBSA). There is **no `prime_main`** among the 50 features. My
+keyword grep matched a substring and I reported the result without checking the names; the
+names say otherwise.
+
+### Corrected capability set
+
+| Capability | Status | Evidence |
 | --- | --- | --- |
-| PHASE | 9 | licensed |
-| GLIDE | 7 | licensed — the docking funnel is safe |
-| CANVAS | 4 | licensed — clustering/diversity selection safe |
-| PRIME | 3 | licensed |
-| LIGPREP | 2 | licensed |
-| EPIK | 2 | licensed |
-| DESMOND | 1 | licensed — MD is available |
-| SITEMAP | 1 | licensed — site detection is available |
-| QIKPROP | 1 | licensed |
-| KNIME | 1 | licensed |
-| **MXMD** | **0** | **no dedicated feature — mixed-solvent MD cannot be assumed** |
-| **FEP** | **0** | **no FEP+ and no absolute-binding FEP** |
-| **WATERMAP** | **0** | **no hydration-site analysis** |
-| MMGBSA | 0 | ambiguous — Prime MM-GBSA normally draws on PRIME features |
-| IFD | 0 | ambiguous — Induced Fit Docking normally draws on Glide + Prime features |
+| Glide HTVS / SP / XP | **Available** | `glide_main`, `glide_sp_docking`, `glide_xp_docking` |
+| Glide core hopping, CombiGlide | Available | `glide_core_hopping`, `combiglide_*` |
+| Desmond MD | **Available, GPU only** | `desmond_gpgpu` — **no CPU Desmond feature** |
+| SiteMap | Available | 1 feature |
+| LigPrep, Epik | Available | 2 each (one of each is the PrimeX-bound variant) |
+| QikProp, Canvas, Phase, KNIME | Available | 1 / 4 / 9 / 1 |
+| PrimeX | Available | not useful here — X-ray refinement |
+| **Prime** | **ABSENT** | no `prime_main` |
+| **Prime MM-GBSA** | **ABSENT** (follows from Prime) | `prime_mmgbsa` requires a Prime license |
+| **Induced Fit Docking** | **ABSENT** (follows from Prime) | IFD consumes Glide **and Prime** |
+| **FEP+ / absolute-binding FEP** | **ABSENT** | no FEP features |
+| **WaterMap** | **ABSENT** | no WaterMap features |
+| **MxMD** | **Probably absent** | no MXMD feature; may ride `desmond_gpgpu` — settle with a test job |
 
-### Caveat: a 0 does not always mean unavailable
+### Consequences for the pipeline — these are structural
 
-Several Schrödinger workflows have **no license feature of their own** and consume the
-underlying modules' tokens instead. Prime MM-GBSA on PRIME features and Induced Fit Docking
-on Glide + Prime features are the standard examples, and both show 0 here while their
-parent modules are licensed. The same *may* be true of MxMD, which is a Desmond-based
-workflow.
+1. **M4 loses MM-GBSA rescoring.** This is not a nice-to-have; it is the standard
+   post-docking filter in the `CLAUDE.md` cascade, and the main defence against raw Glide
+   score artifacts. Replacements available here: Glide XP with explicit pose inspection,
+   `ligand_strain` for strain filtering, ensemble re-docking for pose consistency, and
+   Phase/shape scoring as an orthogonal, uncorrelated ranking signal.
+2. **M4 loses Induced Fit Docking.** No receptor-flexibility treatment via IFD. Mitigation:
+   **ensemble docking** against MD-derived receptor conformers, which the cryptic-pocket
+   work produces anyway and which is arguably more transparent.
+3. **M1 loses Prime loop and side-chain reconstruction.** The Protein Preparation Wizard's
+   missing-loop building uses Prime. Structures with gaps near the site must therefore be
+   **selected around, not repaired** — a real constraint on which PDB entries are usable.
+4. **M5 loses FEP+ and WaterMap** (see above). Minor here: FEP+ needs a congeneric series
+   with experimental benchmarks, which this project does not have.
+5. **Desmond is GPU-only**, so all MD runs through `gpu_standard` / `gpu_windfall`, and
+   `desmond_gpgpu` token count caps how many replicates run concurrently.
 
-So the firm conclusions are only these:
+### Scoring must be rebuilt, not patched
 
-- **Certainly available:** Glide (HTVS/SP/XP), Desmond MD, SiteMap, LigPrep, Epik, QikProp,
-  Canvas, Phase.
-- **Certainly absent:** **FEP+**, **absolute-binding FEP**, **WaterMap** — these are
-  standalone licensed products with their own features, and there are none.
-- **To be settled by a trivial test job, not by this table:** MxMD, Prime MM-GBSA, IFD.
+The `CLAUDE.md` §3 M8 template allocates **docking 20, MM-GBSA 20, MD stability 15, FEP+ 15,
+ADME/CNS 10, omics 10, project-specific 10**. Two of those criteria — **35% of the total** —
+cannot be computed here, and omics was already removed from per-compound scoring by
+`REVIEW_fus_als_diagram.md` §5. Renormalising the remainder would leave docking score
+dominant, which is precisely the failure mode MM-GBSA existed to dampen.
 
-### Consequences for the pipeline
+A starting proposal to adapt, **not a recommendation**, using only what is licensed:
 
-1. **M5 loses FEP+ entirely.** No relative or absolute binding free energy. This costs less
-   than it sounds: `CLAUDE.md` §3 M5 restricts FEP+ to congeneric series with experimental
-   benchmarks, and this project has neither. The weighted-score template's 15% FEP+
-   criterion must be **removed and the weights renormalised**, not zero-filled.
-2. **WaterMap is gone**, so hydration-site reasoning drops out of M5.
-3. **The cryptic-pocket plan must be re-planned** if MxMD proves unlicensed — see
-   `M0_site_reassessment.md` §3, which assumed it. A fallback built only on licensed
-   components is given there.
+| Criterion | Weight | Source |
+| --- | --- | --- |
+| Glide XP score, ligand-efficiency-normalised | 25 | Glide |
+| Pose quality / interaction persistence across the receptor ensemble | 20 | ensemble docking |
+| MD pose stability (ligand RMSD, interaction persistence) | 20 | Desmond |
+| Ligand strain | 10 | `ligand_strain` |
+| Orthogonal shape/pharmacophore agreement | 10 | Phase / shape_screen |
+| ADME / CNS MPO | 15 | QikProp |
+
+Hard filters (PAINS, reactives, liabilities) remove compounds rather than down-weighting
+them, per `CLAUDE.md` §3 M8, and a sensitivity analysis over these weights is mandatory.
 
 ## Gotcha: the `SLM_` prefix (cost us one false alarm)
 
