@@ -18,7 +18,7 @@ it is **observed**, not assumed. Nothing has been executed yet.
 
 | Item | Value |
 | --- | --- |
-| **Release of record** | **2025-1** *(module label `2025.1`; confirm against `$SCHRODINGER/version.txt`)* |
+| **Release of record** | **Schrödinger Suite 2025-1, Build 129** — read from `$SCHRODINGER/version.txt`, verified |
 | `$SCHRODINGER` | **`/contrib/xiongr/Schrodinger25-1`** |
 | Module load | `module load contrib/1.0` **then** `module load xiongr/schrodinger/2025.1` |
 | Provenance | **A personal contrib tree under user `xiongr`, not an officially supported UA install** |
@@ -55,19 +55,39 @@ installed. The recommended approach is executable on this system.
 
 `covalent_docking` is also present, which keeps option B of `M0_gate_report.md` §7 open.
 
+## The shared hosts file charges another group — do not use it
+
+`$SCHRODINGER/schrodinger.hosts` was written by `xiongr` for `xiongr`. Its `puma` and
+`puma_gpu` entries carry:
+
+```
+--account=xiongr --mail-user=xiongr@arizona.edu
+```
+
+Submitting through those entries would **charge another group's SLURM allocation** and send
+every job notification to them. That is not a configuration detail; it is consuming
+somebody else's compute. Use a personal hosts file instead:
+`config/schrodinger.hosts.template` in this repo → install to
+`~/.schrodinger/schrodinger.hosts`, replacing the account and email placeholders.
+
+Verified from that file (so these are known-good on Puma): queue type `SLURM2.1`;
+partitions `standard`, `gpu_standard`, `gpu_windfall`; GPU resource `--gres=gpu:volta:1`
+(Tesla V100); walltime ceilings seen as 240 h for `standard` and 24 h for the GPU
+partitions. Its first comment reads "Batch submission to ocelote queue", which is stale —
+the entries are Puma. Treat the comments as unreliable and the fields as authoritative.
+
 ## Open before any job runs
 
-1. **Confirm the exact release** from `$SCHRODINGER/version.txt` rather than the module
-   label.
-2. **Prove a license check-out**, with `licadmin`, whose documented options must be read for
-   this release before use — no guessed subcommands.
-3. **Read `$SCHRODINGER/schrodinger.hosts`** to see how this install talks to SLURM. A
-   shared install's hosts file is usually read-only, so expect to need a personal
-   `~/.schrodinger/schrodinger.hosts` with the queue settings for the `haining` allocation.
+1. ~~Confirm the exact release~~ — **done: 2025-1 Build 129.**
+2. **Prove a license check-out.** `licadmin` requires a subcommand
+   (`usage: licadmin [-h] [-debug] <command> ...`); read `licadmin -h` for this release's
+   command list rather than assuming one.
+3. **Find your SLURM account** (`sacctmgr -n show assoc user=$USER format=account,partition`)
+   and install the personal hosts file.
 4. **Check token availability** before any batch submission (`CLAUDE.md` §5).
 5. **Decide the build.** `2024.1` and `2024.1.puma` exist as separate modules, which implies
    the unsuffixed builds may target another cluster. `2025.1` carries no `.puma` suffix —
-   confirm it is actually built for Puma before standardising on it.
+   but its hosts file is written for Puma partitions, which is reassuring and not proof.
 
 ## Reproducibility risk — flagged
 

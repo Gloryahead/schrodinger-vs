@@ -1,0 +1,76 @@
+# Personal Schrodinger hosts file — TEMPLATE
+#
+# Install to:  ~/.schrodinger/schrodinger.hosts   (on Puma, chmod 600)
+#
+# WHY THIS FILE EXISTS
+# The shared hosts file at $SCHRODINGER/schrodinger.hosts belongs to user xiongr and
+# carries  --account=xiongr  and  --mail-user=xiongr@arizona.edu .  Submitting through
+# those entries would charge ANOTHER GROUP'S ALLOCATION and send job mail to them.
+# Do not use the shared entries.  Use these.
+#
+# BEFORE USE, replace:
+#   <<ACCOUNT>>  with your own SLURM account.  Find it with:
+#                  sacctmgr -n show assoc user=$USER format=account,partition
+#                (expected to be the PI group: haining)
+#   <<EMAIL>>    with your own address, or delete both --mail-* flags for quiet jobs.
+#
+# Partition names and the queue type below were read from the working shared file on
+# 2026-12-09, so they are known to be valid on Puma for Schrodinger 2025-1 Build 129.
+# Walltimes are starting points - set them from a pilot run, not from this template.
+
+name:        localhost
+tmpdir:      /tmp
+
+
+# ---------------------------------------------------------------------------
+# CPU batch - Glide (HTVS/SP/XP), LigPrep, Epik, SiteMap, Prime MM-GBSA, Canvas
+# ---------------------------------------------------------------------------
+name:        puma_cpu
+schrodinger: /contrib/xiongr/Schrodinger25-1
+host:        localhost
+queue:       SLURM2.1
+qargs:       --partition=standard --nodes=1 --ntasks=%NPROC% --time=24:00:00 --account=<<ACCOUNT>> --mail-type=FAIL --mail-user=<<EMAIL>>
+tmpdir:      /tmp
+
+
+# ---------------------------------------------------------------------------
+# GPU batch - Desmond MD, MxMD (mixed-solvent MD), FEP+
+# Standard GPU partition: consumes your group's allocation.
+# ---------------------------------------------------------------------------
+name:        puma_gpu
+schrodinger: /contrib/xiongr/Schrodinger25-1
+host:        localhost
+queue:       SLURM2.1
+qargs:       --partition=gpu_standard --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --account=<<ACCOUNT>> --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:volta:1
+tmpdir:      /tmp
+gpgpu:       0, Tesla v100
+
+
+# ---------------------------------------------------------------------------
+# GPU windfall - does not consume allocation hours, but is PREEMPTIBLE.
+# Use for pilot/benchmark runs and anything checkpointed. Never for a long
+# unattended MD run you cannot restart.
+# ---------------------------------------------------------------------------
+name:        puma_gpu_windfall
+schrodinger: /contrib/xiongr/Schrodinger25-1
+host:        localhost
+queue:       SLURM2.1
+qargs:       --partition=gpu_windfall --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:volta:1
+tmpdir:      /tmp
+gpgpu:       0, Tesla v100
+
+
+# ---------------------------------------------------------------------------
+# CPU windfall - preemptible, no allocation cost. Good for pilot benchmarks.
+# ---------------------------------------------------------------------------
+name:        puma_cpu_windfall
+schrodinger: /contrib/xiongr/Schrodinger25-1
+host:        localhost
+queue:       SLURM2.1
+qargs:       --partition=windfall --nodes=1 --ntasks=%NPROC% --time=24:00:00 --mail-type=FAIL --mail-user=<<EMAIL>>
+tmpdir:      /tmp
+
+# NOTE: the  windfall  CPU partition name is INFERRED from the UA convention that pairs
+# gpu_standard with gpu_windfall.  It was NOT read from the shared file.  Verify it
+# exists before relying on it:
+#     sinfo -o "%P" | sort -u
