@@ -17,7 +17,7 @@ three gating items are answered, four secondary items remain open.
 | Goal (hit discovery / repurposing / hit-to-lead / selectivity) | not stated | **OPEN** |
 | Compute resources (CPU, GPU, license tokens, queue limits) | UArizona HPC, SLURM | partial — queue/token limits **OPEN** |
 | Where Schrödinger runs | HPC | given |
-| **Installed Schrödinger release** | **not supplied** | **OPEN — GATING, no flags until known** |
+| **Installed Schrödinger release** | **2025-1** at `/contrib/xiongr/Schrodinger25-1` on Puma — see `ENVIRONMENT.md` | **ANSWERED 2026-12-09**; license check-out still unverified |
 | Timeline | not stated | **OPEN** |
 | Available follow-up assays | not stated | **OPEN — decides whether M9 is real** |
 | CNS relevance | Yes (ALS/FTD), so CNS MPO and PSA filters apply | assumed — confirm |
