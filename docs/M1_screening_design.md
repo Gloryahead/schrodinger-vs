@@ -58,6 +58,45 @@ and call it the structure. Generate grids across a representative subset and req
 compound to score consistently — ensemble docking is also your replacement for Induced Fit
 Docking, and it is more transparent than IFD anyway.
 
+### How many receptors, concretely
+
+**2 PDB entries. 40 deposited models. An expected 4–10 grids — the exact number is decided
+by a measurement, not chosen.**
+
+| Step | What | Expected count |
+| --- | --- | --- |
+| PDB entries | 1WF0 (primary), 4BS2 (check) | **2** |
+| Deposited NMR models | 20 each | **40** |
+| **Site-presence screen** | SiteMap on all 40 models; keep only models where the RRM2 site (G245/E246/H256/I257/S258) is actually present and open | **unknown — this is the measurement** |
+| Cluster survivors | by RMSD over site residues | ~3–5 per entry |
+| **Grids built** | one per cluster representative | **~4–10 total** |
+
+**The site-presence screen is a gate, not a formality.** NMR ensembles vary, and a surface
+pocket on a shallow site may be present in some models and collapsed in others. Three
+outcomes, all informative:
+
+- **Present in most models** → good. Build grids on cluster representatives and proceed.
+- **Present in a minority** → the site is conformationally gated. Still screenable, but the
+  report must say the receptor was selected for having the pocket, which is a bias worth
+  declaring.
+- **Present in almost none** → stop. That is the same answer the NTD gave, and it means
+  this site is not screenable by docking either. Finding that out from 40 free models
+  costs days; finding it out after buying compounds costs months.
+
+### Where the grids are used in the cascade
+
+Running every grid at every stage multiplies cost for no benefit. Use the funnel:
+
+| Stage | Receptors | Rationale |
+| --- | --- | --- |
+| **HTVS** | **1** — the single most representative model | Cheapest possible pass over the full library. One receptor is enough to discard the obvious non-binders. |
+| **SP** | **3–5** | Survivors re-docked across the ensemble; keep compounds scoring consistently, not just once. |
+| **XP** | **all grids, both entries** | The consistency requirement across 1WF0 *and* 4BS2 is the point — it is what distinguishes a real site from a conformer artifact. |
+
+A compound that scores well on one model and badly on the rest is an ensemble artifact.
+Record per-compound score *variance* across the ensemble, not only the best score — that
+variance is one of the most useful signals you will have, and it is free.
+
 ### Preparation notes specific to these entries
 
 - **Strip the tags.** 1WF0 carries `GSSGSSG` / `GPSSG` cloning artifacts. They are not part
@@ -78,11 +117,25 @@ The workflow is buy-then-test, so the governing constraint is not library size. 
 
 ### Phase 1 — primary screen: an in-stock, lead-like, purchasable set
 
+**ZINC confirmed as the source (user decision, 2026-12-09).** It is the right choice for a
+buy-and-test campaign: free for academic use, and every entry carries vendor codes, so a
+docking hit maps directly to a purchase order.
+
 | Criterion | Choice | Reason |
 | --- | --- | --- |
-| Source | **ZINC (in-stock subset)** and/or **Enamine screening collection / Discovery Diversity Set** | Both are built for purchase-and-test. Verify current sizes, versions, download dates and academic terms **at source** — do not quote sizes from memory (`CLAUDE.md` §3 M3). |
-| Size | **low millions, not billions** | One target, HTVS, your allocation. Feasible and costable from the pilot. |
-| **Do NOT use** | Enamine REAL at full scale in phase 1 | 3-billion-scale make-on-demand through exhaustive HTVS is not feasible and most of it cannot ship quickly. Hold REAL for phase 3. |
+| Source | **ZINC**, restricted to the **in-stock / immediately purchasable** availability tier | Make-on-demand entries cannot ship on the timescale this campaign needs. Check whether ZINC20 or ZINC22 is current, at source. |
+| Selection route | ZINC's **tranches**, which are already partitioned by molecular weight and logP | The lead-like window (MW ≈ 250–350, cLogP ≤ 3) maps onto a defined set of tranches, so the filtering is reproducible and citable rather than ad hoc |
+| Size | **low millions, not billions** | One target, one HTVS pass, your allocation. Feasible and costable from the pilot benchmark. |
+| **Do NOT use** | Enamine REAL at full scale in phase 1 | Billion-scale make-on-demand through exhaustive HTVS is not feasible and most of it cannot ship quickly. Hold REAL for the analogue phase. |
+
+**Record, per `CLAUDE.md` §3 M3:** the ZINC version, the exact tranche list, the download
+date, and a checksum of the downloaded files. These go in `run_manifest.json`. A screen you
+cannot re-create from its manifest is not reproducible, and tranche contents change between
+ZINC releases.
+
+**Check availability again at purchase time.** "In stock" at download is not "in stock"
+three months later, and a hit list where half the compounds have become unavailable is a
+predictable, avoidable disappointment.
 
 ### Property filters — bias **lead-like / fragment-like**, not drug-like
 
