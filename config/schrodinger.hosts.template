@@ -68,6 +68,43 @@ gpgpu:       0, Tesla v100
 
 
 # ---------------------------------------------------------------------------
+# A100 (MIG slice) entries.
+#
+# sinfo on 2026-12-09 shows BOTH card types on gpu_standard and gpu_windfall:
+#     gpu:volta:4                             (V100, 4 per node)
+#     gpu:nvidia_a100_80gb_pcie_3g.40gb:8     (A100 MIG slice, 3g.40gb, 8 per node)
+#
+# The 3g.40gb suffix means these are MIG PARTITIONS - roughly 3/7 of an A100 with
+# 40 GB - not whole A100s.  Do NOT assume they beat a V100 for Desmond: MIG slices
+# have reduced resources and MD engines vary in how well they use them.
+# BENCHMARK BOTH in the pilot and keep whichever actually wins.
+#
+# gpu_high_priority also offers both, but sacctmgr shows no high_priority
+# association for this user, so it is omitted here.
+# ---------------------------------------------------------------------------
+name:        puma_gpu_a100
+schrodinger: /contrib/xiongr/Schrodinger25-1
+host:        localhost
+queue:       SLURM2.1
+qargs:       --partition=gpu_standard --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --account=haining --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:nvidia_a100_80gb_pcie_3g.40gb:1
+tmpdir:      /tmp
+gpgpu:       0, A100 3g.40gb
+
+
+name:        puma_gpu_a100_windfall
+schrodinger: /contrib/xiongr/Schrodinger25-1
+host:        localhost
+queue:       SLURM2.1
+qargs:       --partition=gpu_windfall --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --account=windfall --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:nvidia_a100_80gb_pcie_3g.40gb:1
+tmpdir:      /tmp
+gpgpu:       0, A100 3g.40gb
+
+# NOTE: the text after "gpgpu: 0," is conventionally a free-form description, but that
+# has NOT been verified against the 2025-1 Installation Guide.  If Desmond misbehaves
+# on these entries, check the documented format before assuming a GPU problem.
+
+
+# ---------------------------------------------------------------------------
 # CPU windfall - preemptible, no allocation cost. Good for pilot benchmarks.
 # ---------------------------------------------------------------------------
 name:        puma_cpu_windfall
