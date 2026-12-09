@@ -1,0 +1,121 @@
+# TDP-43 structure-based screening — central configuration
+#
+# This is the ONLY place that knows where things live. Nothing else hard-codes a path.
+# Relocating the project means editing xdisk_root and nothing else.
+
+project: tdp43-vs
+
+# ---------------------------------------------------------------------------
+# Paths. Code lives in the git checkout on /home; ALL data lives on /xdisk.
+# ---------------------------------------------------------------------------
+xdisk_root: /xdisk/haining/maarowosegbe/tdp43-vs
+
+# Subdirectories created under xdisk_root by scripts/bootstrap_xdisk.sh
+dirs:
+  verification: 00_verification     # tool usage dumps + the VERIFIED sentinel
+  structures:   01_structures       # raw PDB downloads (read-only once written)
+  models:       02_models           # split NMR models
+  prepared:     03_prepared         # Protein Prep Wizard output
+  sitemap:      04_sitemap          # SiteMap results per model
+  grids:        05_grids            # Glide grids for surviving representatives
+  library:      06_library          # ZINC downloads + LigPrep output
+  docking:      07_docking          # HTVS / SP / XP results
+  analysis:     08_analysis         # tables, figures, reports
+  logs:         99_logs
+  scratch:      99_scratch
+
+# ---------------------------------------------------------------------------
+# Schrodinger. Release pinned; see docs/ENVIRONMENT.md.
+# ---------------------------------------------------------------------------
+schrodinger:
+  release: "2025-1"
+  build: "129"
+  path: /contrib/xiongr/Schrodinger25-1
+  modules:                      # loaded in this order
+    - contrib/1.0
+    - xiongr/schrodinger/2025.1
+  # Features confirmed licensed; see docs/ENVIRONMENT.md for the full set.
+  # NOT licensed: FEP+, absolute-binding FEP, WaterMap. MxMD has no feature of its own.
+
+# ---------------------------------------------------------------------------
+# SLURM. Snakemake owns submission; Schrodinger runs inside the allocation.
+# See docs/PIPELINE_ARCHITECTURE.md section 2.
+# ---------------------------------------------------------------------------
+slurm:
+  account: haining              # verified via sacctmgr 2026-12-09
+  cpu_partition: standard
+  gpu_partition: gpu_standard
+  # Free, preemptible. Use for pilots and benchmarks.
+  cpu_partition_free: windfall
+  gpu_partition_free: gpu_windfall
+  account_free: windfall        # on UA HPC "windfall" is BOTH account and partition
+  # GPU types present on gpu_standard and gpu_windfall (sinfo, 2026-12-09).
+  # Benchmark both before choosing; the A100 entries are MIG slices (3g.40gb), not
+  # whole cards, so they are not assumed faster.
+  gres_v100: "gpu:volta:1"
+  gres_a100: "gpu:nvidia_a100_80gb_pcie_3g.40gb:1"
+  max_walltime_cpu: "240:00:00"
+  max_walltime_gpu: "24:00:00"
+
+# ---------------------------------------------------------------------------
+# Receptors. See docs/M1_screening_design.md section 1.
+# ---------------------------------------------------------------------------
+receptors:
+  1WF0:
+    role: primary
+    description: "Solution NMR, isolated RRM2 (Q13148 193-267), apo. No nucleic acid, no ligand."
+    n_models: 20
+    # RIKEN structural-genomics cloning tags present in the construct. Strip before gridding.
+    strip_tags: ["GSSGSSG", "GPSSG"]
+    has_nucleic_acid: false
+  4BS2:
+    role: check
+    description: "Solution NMR, tandem RRM1-RRM2 (102-269) + 12-nt UG-rich RNA. No ligand."
+    n_models: 20
+    strip_tags: []
+    has_nucleic_acid: true      # RNA 5'-GUGUGAAUGAAU-3' is DELETED during prep; recorded in the manifest
+
+# ---------------------------------------------------------------------------
+# The site. RRM2 fragment-binding site, defined by NMR chemical-shift
+# perturbations (Int. J. Mol. Sci. 2019, 20(13):3230).
+# These are the ONLY experimentally observed small-molecule contacts on TDP-43.
+# ---------------------------------------------------------------------------
+site:
+  name: RRM2_fragment_site
+  residues: [245, 246, 256, 257, 258]     # G245, E246, H256, I257, S258
+  residue_names: ["GLY245", "GLU246", "HIS256", "ILE257", "SER258"]
+  # H256 is IN the site: its tautomer/charge state materially changes docking.
+  # Decide explicitly with Epik/PROPKA and record. jaguar_pka is licensed if contentious.
+  protonation_note: "H256 state must be decided explicitly and recorded"
+
+# ---------------------------------------------------------------------------
+# Stage 1 gate. See docs/PIPELINE_ARCHITECTURE.md section 4.
+# ---------------------------------------------------------------------------
+gate_stage1:
+  # Fraction of the 40 models in which SiteMap must find a site overlapping the
+  # residues above, for the campaign to proceed.
+  # THIS IS A PLACEHOLDER. Set it from the data distribution before judging the
+  # result, not after. CLAUDE.md: thresholds in that file are starting points.
+  min_fraction_models_with_site: 0.50
+  # How much of the SiteMap site must overlap our residues to count as "the site".
+  min_site_residue_overlap: 3             # of the 5 residues above
+
+# ---------------------------------------------------------------------------
+# Library. ZINC, in-stock tier only. See docs/M1_screening_design.md section 2.
+# Sizes are NOT recorded here: verify at source and record in the run manifest.
+# ---------------------------------------------------------------------------
+library:
+  source: ZINC
+  availability: in-stock        # must be purchasable now; this is a buy-and-test campaign
+  version: null                 # FILL IN at download time
+  download_date: null           # FILL IN at download time
+  tranches: []                  # FILL IN: the exact tranche list used
+  # Lead-like, not drug-like: the RRM2 surface is shallow and cannot bury a large
+  # ligand. Rank on ligand efficiency, not raw score.
+  filters:
+    mw_min: 250
+    mw_max: 350
+    clogp_max: 3.0
+    # Hard filter. SPR on ~100 uM binders needs high concentrations; an insoluble
+    # compound is money burned.
+    require_predicted_soluble: true

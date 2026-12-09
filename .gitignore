@@ -1,3 +1,4 @@
+# All data lives on /xdisk and is never committed.
 data/
 results/
 scratch/
@@ -8,3 +9,24 @@ scratch/
 *.cms
 *.trj/
 *.log
+*.out
+*.err
+
+# Schrodinger job control leftovers
+*.okay
+*_pv.mae*
+*.zip
+schrodinger.hosts
+
+# Snakemake
+.snakemake/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors / OS
+.DS_Store
+.vscode/
+*.swp

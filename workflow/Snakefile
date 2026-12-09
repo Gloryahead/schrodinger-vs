@@ -1,0 +1,209 @@
+# TDP-43 structure-based screening — Stage 1
+#
+#   structures -> NMR models -> prepared receptors -> SiteMap -> SITE-PRESENCE GATE
+#
+# Stage 1 stops at the gate on purpose. See docs/PIPELINE_ARCHITECTURE.md section 4:
+# the gate can return "the RRM2 pocket is open in almost no model", which ends the
+# campaign. Building the HTVS funnel before that answer would be engineering a
+# machine for a site that may not exist.
+#
+# SCHEDULER: Snakemake owns SLURM. Schrodinger runs INSIDE each allocation and
+# submits nothing further. See docs/PIPELINE_ARCHITECTURE.md section 2.
+#
+# FLAGS: every command line marked "# VERIFY:" is PROPOSED, not confirmed against
+# the installed 2025-1 build. Run scripts/verify_flags.sh, read the dumps, correct
+# these lines, then run scripts/verify_flags.sh --confirm. Rules below will not run
+# until that sentinel exists.
+
+import os
+
+configfile: "config/config.yaml"
+
+XDISK      = config["xdisk_root"]
+D          = config["dirs"]
+SCHRO      = config["schrodinger"]["path"]
+RECEPTORS  = config["receptors"]
+SITE       = config["site"]
+
+VERIFIED   = f"{XDISK}/{D['verification']}/VERIFIED"
+
+# (pdb_id, model_number) for every deposited NMR model: 2 entries x 20 = 40.
+MODELS = [
+    (pdb, m)
+    for pdb, meta in RECEPTORS.items()
+    for m in range(1, meta["n_models"] + 1)
+]
+MODEL_IDS = [f"{pdb.lower()}_m{m:02d}" for pdb, m in MODELS]
+
+
+def module_preamble():
+    """Load the pinned Schrodinger release. Pinned in config, not discovered."""
+    mods = " && ".join(f"module load {m}" for m in config["schrodinger"]["modules"])
+    return f"{mods} && export SCHRODINGER={SCHRO}"
+
+
+# ---------------------------------------------------------------------------
+# Targets
+# ---------------------------------------------------------------------------
+
+rule all:
+    """Stage 1 target: the site-presence gate report."""
+    input:
+        f"{XDISK}/{D['analysis']}/stage1_site_presence.tsv",
+        f"{XDISK}/{D['analysis']}/stage1_gate_report.md",
+
+
+rule check_verified:
+    """Refuse to run any Schrodinger tool until flags have been verified by a human."""
+    output:
+        touch(f"{XDISK}/{D['verification']}/.gate_ok")
+    run:
+        if not os.path.exists(VERIFIED):
+            raise WorkflowError(
+                "\n"
+                "Schrodinger tool flags have NOT been verified for this build.\n"
+                "CLAUDE.md section 0 forbids guessing release-specific flags.\n\n"
+                "  module load contrib/1.0 && module load xiongr/schrodinger/2025.1\n"
+                "  bash scripts/verify_flags.sh\n"
+                "  # read the dumps, correct every '# VERIFY:' line in workflow/Snakefile\n"
+                "  bash scripts/verify_flags.sh --confirm\n"
+            )
+
+
+# ---------------------------------------------------------------------------
+# 1. Split the NMR ensembles into individual models
+#    Dependency-free on purpose: awk over MODEL/ENDMDL records, no Schrodinger,
+#    no Python libraries, nothing to version-skew.
+# ---------------------------------------------------------------------------
+
+rule split_models:
+    input:
+        pdb = lambda w: f"{XDISK}/{D['structures']}/{w.pdb}.pdb",
+    output:
+        expand(f"{XDISK}/{D['models']}/{{{{pdb}}}}_m{{model:02d}}.pdb",
+               model=range(1, 21)),
+    params:
+        outdir = f"{XDISK}/{D['models']}",
+    shell:
+        r"""
+        mkdir -p {params.outdir}
+        awk -v pdb="{wildcards.pdb}" -v outdir="{params.outdir}" '
+            /^MODEL /   {{ n = $2 + 0; f = sprintf("%s/%s_m%02d.pdb", outdir, pdb, n); next }}
+            /^ENDMDL/   {{ if (f != "") {{ print "END" > f; close(f) }}; f = ""; next }}
+            f != ""     {{ print > f }}
+        ' {input.pdb}
+        """
+
+
+# ---------------------------------------------------------------------------
+# 2. Prepare each model
+#    NMR models need no loop repair, so Prime/psp_plop is not required here.
+#    What DOES matter: stripping cloning tags (1WF0), deleting RNA (4BS2), and
+#    deciding the H256 protonation state explicitly -- H256 is IN the site.
+# ---------------------------------------------------------------------------
+
+rule prepare_model:
+    input:
+        model = f"{XDISK}/{D['models']}/{{model_id}}.pdb",
+        gate  = f"{XDISK}/{D['verification']}/.gate_ok",
+    output:
+        prepared = f"{XDISK}/{D['prepared']}/{{model_id}}_prep.maegz",
+    log:
+        f"{XDISK}/{D['logs']}/prep_{{model_id}}.log",
+    resources:
+        slurm_account   = config["slurm"]["account"],
+        slurm_partition = config["slurm"]["cpu_partition"],
+        runtime         = 60,
+        cpus_per_task   = 4,
+        mem_mb          = 8000,
+    shell:
+        r"""
+        {module_preamble}
+        cd $(dirname {output.prepared})
+
+        # VERIFY: prepwizard option names and the host/parallelism flag.
+        # Intent, in words, so the correct flags can be written against the dumps:
+        #   - delete any non-protein entity (the 4BS2 RNA) and RECORD that it was deleted
+        #   - assign bond orders, add hydrogens
+        #   - assign protonation/tautomer states at pH 7.4 via Epik/PROPKA
+        #   - do NOT attempt loop repair (not needed for NMR models)
+        #   - restrained minimisation with the release's current OPLS force field
+        #   - keep work on THIS node; submit nothing further
+        $SCHRODINGER/utilities/prepwizard \
+            {input.model} {output.prepared} \
+            -HOST localhost \
+            > {log} 2>&1
+
+        # VERIFY then record: the H256 tautomer/charge state actually assigned.
+        # It changes docking and must appear in the methods, not be left implicit.
+        """
+
+
+# ---------------------------------------------------------------------------
+# 3. SiteMap on every prepared model -- THE MEASUREMENT
+#    This is not a formality. It decides how many grids exist, and whether the
+#    campaign proceeds at all.
+# ---------------------------------------------------------------------------
+
+rule sitemap_model:
+    input:
+        prepared = f"{XDISK}/{D['prepared']}/{{model_id}}_prep.maegz",
+    output:
+        out = f"{XDISK}/{D['sitemap']}/{{model_id}}/{{model_id}}_sitemap.done",
+    log:
+        f"{XDISK}/{D['logs']}/sitemap_{{model_id}}.log",
+    params:
+        outdir = f"{XDISK}/{D['sitemap']}/{{model_id}}",
+        # G245, E246, H256, I257, S258 -- the only experimentally observed
+        # small-molecule contacts on TDP-43.
+        site_residues = " ".join(str(r) for r in SITE["residues"]),
+    resources:
+        slurm_account   = config["slurm"]["account"],
+        slurm_partition = config["slurm"]["cpu_partition"],
+        runtime         = 60,
+        cpus_per_task   = 4,
+        mem_mb          = 8000,
+    shell:
+        r"""
+        {module_preamble}
+        mkdir -p {params.outdir}
+        cd {params.outdir}
+
+        # VERIFY: sitemap flags for this build -- how to request an unbiased
+        # site search, how many sites to report, and the output file names.
+        #
+        # Run it UNBIASED (do not restrict the search to our residues). We want to
+        # know whether a site is found there on its own merits; telling SiteMap
+        # where to look and then reporting that it looked there would be circular.
+        # The overlap with residues {params.site_residues} is computed afterwards.
+        $SCHRODINGER/sitemap \
+            -prot {input.prepared} \
+            -j {wildcards.model_id} \
+            -HOST localhost \
+            > {log} 2>&1
+
+        touch {output.out}
+        """
+
+
+# ---------------------------------------------------------------------------
+# 4. THE GATE
+# ---------------------------------------------------------------------------
+
+rule site_presence:
+    """Does a SiteMap site overlap the RRM2 fragment site, and in how many models?"""
+    input:
+        expand(f"{XDISK}/{D['sitemap']}/{{model_id}}/{{model_id}}_sitemap.done",
+               model_id=MODEL_IDS),
+    output:
+        table  = f"{XDISK}/{D['analysis']}/stage1_site_presence.tsv",
+        report = f"{XDISK}/{D['analysis']}/stage1_gate_report.md",
+    log:
+        f"{XDISK}/{D['logs']}/site_presence.log",
+    params:
+        sitemap_dir = f"{XDISK}/{D['sitemap']}",
+        residues    = SITE["residues"],
+        min_overlap = config["gate_stage1"]["min_site_residue_overlap"],
+        min_frac    = config["gate_stage1"]["min_fraction_models_with_site"],
+    script:
+        "../scripts/site_presence.py"
