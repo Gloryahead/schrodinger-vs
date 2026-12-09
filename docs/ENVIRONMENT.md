@@ -30,7 +30,9 @@ it is **observed**, not assumed. Nothing has been executed yet.
 | License server | **`*2.pharmacy.arizona.edu`** — a **College of Pharmacy** server (`licadmin debug-sources`; the hostname and port are partly redacted by the tool's own output). Consistent with the departmental deployment. |
 | Local entitlements | none — licensing is **server-based only**, so network reachability from a compute node is a real failure mode to test |
 | License utilities | `licadmin` has **no** status command. `$SCHRODINGER/utilities/` has **`lictest`**, **`licutil`**, `flexlm_sensor.pl`, `slurm-license-sensor`, `pbs_lic_sensor.pl` |
-| License check-out | **NOT YET VERIFIED** — entitlement is not proof that this install reaches a working server |
+| Licensing technology | **Schrödinger Licensing (SLM)**, *not* FlexLM. `$SCHRODINGER_LMUTIL` is unset, so `licutil -used` / `-available` / `-list` / `-jobs` (all FlexLM-only) **do not work here**, and neither does `flexlm_sensor.pl`. |
+| License features | **50**, all passing `lictest -t` from the Puma login node (2026-12-09) |
+| License check-out | **VERIFIED reachable** from the login node. A check-out from a *compute* node is still untested. |
 
 ### Components present in this build
 
@@ -79,6 +81,25 @@ partitions `standard`, `gpu_standard`, `gpu_windfall`; GPU resource `--gres=gpu:
 (Tesla V100); walltime ceilings seen as 240 h for `standard` and 24 h for the GPU
 partitions. Its first comment reads "Batch submission to ocelote queue", which is stale —
 the entries are Puma. Treat the comments as unreliable and the fields as authoritative.
+
+## Gotcha: the `SLM_` prefix (cost us one false alarm)
+
+`licutil -slurmconf` prepends a prefix to every licserver feature name, **defaulting to
+`SLM`**. Feature names taken from that output therefore do **not** match the real feature
+names, and feeding them to `lictest` fails for every one of them — which looks exactly like
+a dead license.
+
+```bash
+# WRONG - every feature reports FAIL
+"$SCHRODINGER/utilities/licutil" -slurmconf
+
+# RIGHT - real feature names
+"$SCHRODINGER/utilities/licutil" -slurmconf -prefix ""
+```
+
+Verified 2026-12-09: with the prefix, 50/50 FAIL; without it, **50/50 OK**. Keep the
+`-prefix ""` in anything that reads feature names, and remember that an all-features-fail
+result means a wrong question before it means a broken license.
 
 ## Open before any job runs
 
