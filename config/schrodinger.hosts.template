@@ -9,13 +9,20 @@
 # Do not use the shared entries.  Use these.
 #
 # BEFORE USE, replace:
-#   <<ACCOUNT>>  with your own SLURM account.  Find it with:
-#                  sacctmgr -n show assoc user=$USER format=account,partition
-#                (expected to be the PI group: haining)
 #   <<EMAIL>>    with your own address, or delete both --mail-* flags for quiet jobs.
 #
-# Partition names and the queue type below were read from the working shared file on
-# 2026-12-09, so they are known to be valid on Puma for Schrodinger 2025-1 Build 129.
+# ACCOUNTS (verified 2026-12-09 via sacctmgr for this user):
+#     haining    -> partitions: standard, gpu_standard     <- USE THIS (PI group, matches /xdisk/haining)
+#     clsmith1   -> partitions: standard, gpu_standard        second affiliation
+#     sharedata  -> partitions: standard, gpu_standard
+#     windfall   -> partitions: windfall, gpu_windfall      <- preemptible, no allocation cost
+#
+# NOTE: on UA HPC, "windfall" is BOTH an account and a partition.  The windfall entries
+# below therefore set  --account=windfall  as well as the partition.  Omitting the
+# account there would charge your group instead, defeating the point.
+#
+# Queue type, partition names and --gres were read from the working departmental hosts
+# file, so they are known valid on Puma for Schrodinger 2025-1 Build 129.
 # Walltimes are starting points - set them from a pilot run, not from this template.
 
 name:        localhost
@@ -29,7 +36,7 @@ name:        puma_cpu
 schrodinger: /contrib/xiongr/Schrodinger25-1
 host:        localhost
 queue:       SLURM2.1
-qargs:       --partition=standard --nodes=1 --ntasks=%NPROC% --time=24:00:00 --account=<<ACCOUNT>> --mail-type=FAIL --mail-user=<<EMAIL>>
+qargs:       --partition=standard --nodes=1 --ntasks=%NPROC% --time=24:00:00 --account=haining --mail-type=FAIL --mail-user=<<EMAIL>>
 tmpdir:      /tmp
 
 
@@ -41,7 +48,7 @@ name:        puma_gpu
 schrodinger: /contrib/xiongr/Schrodinger25-1
 host:        localhost
 queue:       SLURM2.1
-qargs:       --partition=gpu_standard --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --account=<<ACCOUNT>> --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:volta:1
+qargs:       --partition=gpu_standard --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --account=haining --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:volta:1
 tmpdir:      /tmp
 gpgpu:       0, Tesla v100
 
@@ -55,7 +62,7 @@ name:        puma_gpu_windfall
 schrodinger: /contrib/xiongr/Schrodinger25-1
 host:        localhost
 queue:       SLURM2.1
-qargs:       --partition=gpu_windfall --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:volta:1
+qargs:       --partition=gpu_windfall --nodes=1 --ntasks-per-node=%NPROC% --time=24:00:00 --account=windfall --mail-type=FAIL --mail-user=<<EMAIL>> --gres=gpu:volta:1
 tmpdir:      /tmp
 gpgpu:       0, Tesla v100
 
@@ -67,10 +74,8 @@ name:        puma_cpu_windfall
 schrodinger: /contrib/xiongr/Schrodinger25-1
 host:        localhost
 queue:       SLURM2.1
-qargs:       --partition=windfall --nodes=1 --ntasks=%NPROC% --time=24:00:00 --mail-type=FAIL --mail-user=<<EMAIL>>
+qargs:       --partition=windfall --nodes=1 --ntasks=%NPROC% --time=24:00:00 --account=windfall --mail-type=FAIL --mail-user=<<EMAIL>>
 tmpdir:      /tmp
 
-# NOTE: the  windfall  CPU partition name is INFERRED from the UA convention that pairs
-# gpu_standard with gpu_windfall.  It was NOT read from the shared file.  Verify it
-# exists before relying on it:
-#     sinfo -o "%P" | sort -u
+# The CPU  windfall  partition was VERIFIED present for this user by sacctmgr on
+# 2026-12-09 (account windfall -> partitions windfall, gpu_windfall).
