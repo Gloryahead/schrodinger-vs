@@ -21,7 +21,8 @@ it is **observed**, not assumed. Nothing has been executed yet.
 | **Release of record** | **Schrödinger Suite 2025-1, Build 129** — read from `$SCHRODINGER/version.txt`, verified |
 | `$SCHRODINGER` | **`/contrib/xiongr/Schrodinger25-1`** |
 | Module load | `module load contrib/1.0` **then** `module load xiongr/schrodinger/2025.1` |
-| Provenance | **A personal contrib tree under user `xiongr`, not an officially supported UA install** |
+| Provenance | Deployed **for the college/department** (user confirmed, 2026-12-09), hosted under `xiongr`'s contrib path. Not a personal scratch install. |
+| Usage model | **Access the install at `/contrib/xiongr/...`, but charge SLURM to your own group account** (user confirmed) |
 | Other versions present | `xiongr/schrodinger/2022.1`, `2024.1`, `2024.1.puma`, `2025.1` |
 | License entitlement | group `schrodinger-lic` |
 | `SCHROD_LICENSE_FILE` | **empty** — licensing resolves some other way |
@@ -89,14 +90,16 @@ the entries are Puma. Treat the comments as unreliable and the fields as authori
    the unsuffixed builds may target another cluster. `2025.1` carries no `.puma` suffix —
    but its hosts file is written for Puma partitions, which is reassuring and not proof.
 
-## Reproducibility risk — flagged
+## Reproducibility risk — downgraded, not eliminated
 
-The install lives in **another user's personal contrib directory**. If `xiongr` leaves or
-cleans up, the pipeline breaks mid-project. Mitigations, in order:
+**Corrected 2026-12-09:** this install was created **for the college and department**, not
+as one user's private copy, so the "it vanishes when that student graduates" scenario is
+much less likely than first recorded. The sanctioned usage model is to **use the install at
+`/contrib/xiongr/Schrodinger25-1` while charging SLURM to your own group account** — which
+is exactly what `config/schrodinger.hosts.template` does.
 
-1. Ask UA HPC consulting whether an officially supported Schrödinger install exists or can
-   be requested.
-2. Contact `xiongr` directly — they know which build works on Puma and under what license
-   arrangement.
-3. Whatever happens, pin the release in `run_manifest.json` for every run, per `CLAUDE.md`
-   §5, and record the resolved path `/contrib/xiongr/Schrodinger25-1`.
+Residual risk, worth one line of mitigation rather than action now: it still sits on a
+contrib path under an individual's name rather than a site-managed software tree, so paths
+could move on a reinstall. Per `CLAUDE.md` §5, record the release (**2025-1 Build 129**) and
+the resolved path in `run_manifest.json` for every run, so a path change is detectable
+rather than silent.
