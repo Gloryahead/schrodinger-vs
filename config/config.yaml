@@ -15,6 +15,7 @@ dirs:
   verification: 00_verification     # tool usage dumps + the VERIFIED sentinel
   structures:   01_structures       # raw PDB downloads (read-only once written)
   models:       02_models           # split NMR models
+  stripped:     02b_stripped        # RNA and cloning tags removed (prepwizard cannot do this)
   prepared:     03_prepared         # Protein Prep Wizard output
   sitemap:      04_sitemap          # SiteMap results per model
   grids:        05_grids            # Glide grids for surviving representatives
@@ -83,6 +84,12 @@ receptors:
     # RIKEN structural-genomics cloning tags present in the construct. Strip before gridding.
     strip_tags: ["GSSGSSG", "GPSSG"]
     has_nucleic_acid: false
+    # Residue-level strip rule, used by rule strip_entities. Set these from the
+    # ACTUAL numbering in the downloaded file, never from the UniProt numbering:
+    # deposited constructs renumber freely.
+    keep_chains: ["A"]
+    drop_resi_below: UNSET      # first real TDP-43 residue; tag residues sit below it
+    drop_resi_above: UNSET      # last real TDP-43 residue; 0 means "no upper cut"
   4BS2:
     role: check
     description: "Solution NMR, tandem RRM1-RRM2 (102-269) + 12-nt UG-rich RNA. No ligand."
@@ -93,6 +100,9 @@ receptors:
     # not protein and should not be modelled as if it were.
     strip_tags: ["GSHM"]
     has_nucleic_acid: true      # chain B, 12-nt RNA GUGUG... DELETED during prep; recorded in the manifest
+    keep_chains: ["A"]          # chain B is the 12-nt RNA and is dropped wholesale
+    drop_resi_below: UNSET
+    drop_resi_above: UNSET
 
 # ---------------------------------------------------------------------------
 # The site. RRM2 fragment-binding site, defined by NMR chemical-shift

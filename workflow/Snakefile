@@ -38,6 +38,20 @@ MODEL_IDS = [f"{pdb.lower()}_m{m:02d}" for pdb, m in MODELS]
 # Both current receptors are 20-model NMR ensembles. Asserted rather than assumed:
 # rule split_models expands over a single range, so differing counts would silently
 # produce wrong targets.
+# The strip boundaries must come from the deposited numbering, which is read off the
+# downloaded file -- never from UniProt numbering, and never from a guess. UNSET is a
+# deliberate tripwire: a wrong boundary silently keeps a cloning tag in the receptor
+# or amputates real protein, and neither shows up as an error later.
+for _pdb, _meta in RECEPTORS.items():
+    for _k in ("keep_chains", "drop_resi_below", "drop_resi_above"):
+        if _meta.get(_k, "UNSET") == "UNSET":
+            raise RuntimeError(
+                f"config/config.yaml: receptors.{_pdb}.{_k} is UNSET.\n"
+                f"Read the real numbering out of the deposited file first:\n"
+                f"  awk '/^ATOM/ {{print substr($0,22,1), substr($0,23,4)+0}}' "
+                f"{XDISK}/{D['structures']}/{_pdb.lower()}.pdb | sort -u -k1,1 -k2,2n\n"
+            )
+
 _counts = {meta["n_models"] for meta in RECEPTORS.values()}
 assert len(_counts) == 1, f"Receptors have differing n_models {_counts}; split_models needs reworking"
 N_MODELS = _counts.pop()
@@ -122,15 +136,75 @@ rule split_models:
 
 
 # ---------------------------------------------------------------------------
-# 2. Prepare each model
-#    NMR models need no loop repair, so Prime/psp_plop is not required here.
-#    What DOES matter: stripping cloning tags (1WF0), deleting RNA (4BS2), and
-#    deciding the H256 protonation state explicitly -- H256 is IN the site.
+# 2a. Strip what is not TDP-43: the 4BS2 RNA chain, and the cloning tags.
+#
+#     This rule exists because of a VERIFIED FACT about the installed build:
+#     prepwizard 2025-1 has NO entity-deletion option. Its full option list
+#     (00_verification/prepwizard.usage.txt) covers preprocessing, Epik, ProtAssign
+#     and minimisation -- there is no -delete, no chain selection, no ASL removal.
+#     An earlier version of this file assumed prepwizard would drop the RNA. It
+#     would not have; the RNA would have been prepared and gridded as if it were
+#     part of the receptor.
+#
+#     Done in awk on the PDB rather than through a Schrodinger utility: the edit is
+#     a plain record filter, it is readable in the diff, and it needs no flag that
+#     could be wrong for this release. Every removal is counted into a .stripped
+#     report so the deletion is evidence, not an assumption.
+# ---------------------------------------------------------------------------
+
+rule strip_entities:
+    input:
+        model = f"{XDISK}/{D['models']}/{{model_id}}.pdb",
+    output:
+        stripped = f"{XDISK}/{D['stripped']}/{{model_id}}.pdb",
+        report   = f"{XDISK}/{D['stripped']}/{{model_id}}.stripped.txt",
+    params:
+        keep_chains = lambda w: ",".join(
+            RECEPTORS[w.model_id.split("_")[0].upper()]["keep_chains"]),
+        drop_lo = lambda w: RECEPTORS[w.model_id.split("_")[0].upper()]["drop_resi_below"],
+        drop_hi = lambda w: RECEPTORS[w.model_id.split("_")[0].upper()]["drop_resi_above"],
+    resources:
+        slurm_account   = config["slurm"]["account"],
+        slurm_partition = config["slurm"]["cpu_partition"],
+        runtime         = 20,
+        cpus_per_task   = 1,
+        mem_mb          = 4000,
+    shell:
+        r"""
+        mkdir -p $(dirname {output.stripped})
+        awk -v keep="{params.keep_chains}" -v lo={params.drop_lo} -v hi={params.drop_hi} \
+            -v rpt="{output.report}" '
+            BEGIN {{ n = split(keep, k, ","); for (i = 1; i <= n; i++) ok[k[i]] = 1 }}
+            /^(ATOM|HETATM)/ {{
+                ch = substr($0, 22, 1); resi = substr($0, 23, 4) + 0
+                if (!(ch in ok))         {{ dropped_chain[ch]++; next }}
+                if (resi < lo)           {{ dropped_nterm++;     next }}
+                if (hi > 0 && resi > hi) {{ dropped_cterm++;     next }}
+                kept++; print; next
+            }}
+            /^(TER|END)/ {{ print }}
+            END {{
+                printf "atoms kept\t%d\n", kept                 > rpt
+                printf "dropped N-terminal (resi < %d)\t%d\n", lo, dropped_nterm > rpt
+                printf "dropped C-terminal (resi > %d)\t%d\n", hi, dropped_cterm > rpt
+                for (c in dropped_chain)
+                    printf "dropped chain %s\t%d\n", c, dropped_chain[c] > rpt
+                if (kept == 0) {{ print "FATAL: nothing kept" > "/dev/stderr"; exit 1 }}
+            }}
+        ' {input.model}
+        """
+
+
+# ---------------------------------------------------------------------------
+# 2b. Prepare each stripped model
+#     NMR models need no loop repair, so -fillloops/-fillsidechains (Prime) are
+#     deliberately NOT used. What DOES matter is the H256 protonation state --
+#     H256 is IN the site, and its tautomer changes docking.
 # ---------------------------------------------------------------------------
 
 rule prepare_model:
     input:
-        model = f"{XDISK}/{D['models']}/{{model_id}}.pdb",
+        model = f"{XDISK}/{D['stripped']}/{{model_id}}.pdb",
         gate  = f"{XDISK}/{D['verification']}/.gate_ok",
     output:
         prepared = f"{XDISK}/{D['prepared']}/{{model_id}}_prep.maegz",
@@ -147,20 +221,49 @@ rule prepare_model:
         {MODULE_PREAMBLE}
         cd $(dirname {output.prepared})
 
-        # VERIFY: prepwizard option names and the host/parallelism flag.
-        # Intent, in words, so the correct flags can be written against the dumps:
-        #   - delete any non-protein entity (the 4BS2 RNA) and RECORD that it was deleted
-        #   - assign bond orders, add hydrogens
-        #   - assign protonation/tautomer states at pH 7.4 via Epik/PROPKA
-        #   - do NOT attempt loop repair (not needed for NMR models)
-        #   - restrained minimisation with the release's current OPLS force field
-        #   - keep work on THIS node; submit nothing further
+        # Options below are taken from 00_verification/prepwizard.usage.txt for
+        # THIS build (2025-1 Build 129), not from memory or another release.
+        #
+        #   -propka_pH 7.4   PROPKA is on by default; pH set to physiological and
+        #                    stated rather than left at the 7.0 default.
+        #   -epik_pH 7.4     Same pH for het-group states, so the two agree. No hets
+        #                    survive the strip step, making this a no-op in practice,
+        #                    but a mismatched pair would be a silent inconsistency.
+        #   -minimize_adj_h  Minimise titratable/hydroxyl/carboxamide hydrogens.
+        #   -captermini      The strip step creates ragged termini at the construct
+        #                    boundary. Capping avoids modelling artificial charges
+        #                    that the real domain does not carry.
+        #   -r 0.3           Restrained-minimisation RMSD cutoff (the default, stated).
+        #   NOT used: -fillloops / -fillsidechains. These call Prime. NMR models are
+        #             complete, so there is nothing to rebuild, and rebuilding would
+        #             invent coordinates.
+        #   NOT available: entity deletion. There is no such option in this build --
+        #             see rule strip_entities above.
+        #
+        # VERIFY AT RUNTIME (first single-model test, not resolvable from the help):
+        #   -f S-OPLS   The help lists {{2005, 2.1, 3, S-OPLS, OPLS_2005}} and defaults
+        #               to OPLS_2005. Which token selects this release's CURRENT force
+        #               field is not stated. Read the log of the test run and confirm
+        #               the force field it reports before the 40-model batch.
+        #   -WAIT       Schrodinger job control is asynchronous. Without a blocking
+        #               flag the shell returns before the output exists and Snakemake
+        #               would call the rule complete. -WAIT is job control, not listed
+        #               in this tool's argparse help. If it errors, the test run says
+        #               so immediately -- which is the point of testing one model.
         $SCHRODINGER/utilities/prepwizard \
-            {input.model} {output.prepared} \
+            -JOBNAME prep_{wildcards.model_id} \
             -HOST localhost \
+            -WAIT \
+            -propka_pH 7.4 \
+            -epik_pH 7.4 \
+            -minimize_adj_h \
+            -captermini \
+            -f S-OPLS \
+            -r 0.3 \
+            {input.model} {output.prepared} \
             > {log} 2>&1
 
-        # VERIFY then record: the H256 tautomer/charge state actually assigned.
+        # RECORD from {log}: the H256 tautomer/charge state actually assigned.
         # It changes docking and must appear in the methods, not be left implicit.
         """
 
@@ -195,17 +298,42 @@ rule sitemap_model:
         mkdir -p {params.outdir}
         cd {params.outdir}
 
-        # VERIFY: sitemap flags for this build -- how to request an unbiased
-        # site search, how many sites to report, and the output file names.
+        # Options from 00_verification/sitemap.usage.txt for THIS build.
         #
-        # Run it UNBIASED (do not restrict the search to our residues). We want to
-        # know whether a site is found there on its own merits; telling SiteMap
-        # where to look and then reporting that it looked there would be circular.
-        # The overlap with residues {params.site_residues} is computed afterwards.
+        # UNBIASED on purpose. -siteasl and -sitebox exist and would let us point
+        # SiteMap at residues {params.site_residues}, and we do NOT use them.
+        # Telling SiteMap where to look and then reporting that it looked there
+        # would be circular. Overlap with the site is computed afterwards.
+        #
+        #   -receptortype protein  Stated, not left to auto-detection. 4BS2 carries
+        #                          RNA in the deposit; the strip step removes it, and
+        #                          this makes sure a stray nucleotide could not flip
+        #                          the whole run into RNA mode unnoticed.
+        #   -maxsites 10           Default is 5. The RRM2 site is SHALLOW (its own
+        #   -reportsize 10         investigators published that), and defaults tuned
+        #                          for typical druggable pockets would systematically
+        #                          drop it below the reporting cut. Widening the net
+        #                          is not the same as aiming it: sites are still
+        #                          judged on SiteScore/Dscore, not on being reported.
+        #                          Default reportsize is 15 site points.
+        #   -keepvolpts yes        Writes the volume points as PDB, which is what
+        #                          makes the residue-overlap test measurable rather
+        #                          than eyeballed.
+        #   -verbosity 3           Full log detail; this log IS the gate's input.
+        #
+        # VERIFY AT RUNTIME, as for prepwizard: -ffield token and -WAIT.
         $SCHRODINGER/sitemap \
-            -prot {input.prepared} \
             -j {wildcards.model_id} \
+            -prot {input.prepared} \
             -HOST localhost \
+            -WAIT \
+            -receptortype protein \
+            -maxsites 10 \
+            -reportsize 10 \
+            -keepvolpts yes \
+            -writestructs yes \
+            -verbosity 3 \
+            -ffield S-OPLS \
             > {log} 2>&1
 
         touch {output.out}
