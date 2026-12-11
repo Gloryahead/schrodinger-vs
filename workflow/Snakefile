@@ -56,6 +56,12 @@ MODULE_PREAMBLE = (
 # Targets
 # ---------------------------------------------------------------------------
 
+# check_verified is a guard, not work: it only looks for a sentinel file. Running
+# it locally means a missing sentinel fails in the first second instead of after a
+# queue wait, and costs no allocation.
+localrules: all, check_verified
+
+
 rule all:
     """Stage 1 target: the site-presence gate report."""
     input:
@@ -96,6 +102,14 @@ rule split_models:
                model=range(1, N_MODELS + 1)),
     params:
         outdir = f"{XDISK}/{D['models']}",
+    resources:
+        # Set explicitly rather than inherited from the profile: these pass real
+        # Python strings, which is the form Snakemake's resource evaluation wants.
+        slurm_account   = config["slurm"]["account"],
+        slurm_partition = config["slurm"]["cpu_partition"],
+        runtime         = 20,
+        cpus_per_task   = 1,
+        mem_mb          = 4000,
     shell:
         r"""
         mkdir -p {params.outdir}
@@ -217,5 +231,11 @@ rule site_presence:
         residues    = SITE["residues"],
         min_overlap = config["gate_stage1"]["min_site_residue_overlap"],
         min_frac    = config["gate_stage1"]["min_fraction_models_with_site"],
+    resources:
+        slurm_account   = config["slurm"]["account"],
+        slurm_partition = config["slurm"]["cpu_partition"],
+        runtime         = 20,
+        cpus_per_task   = 1,
+        mem_mb          = 4000,
     script:
         "../scripts/site_presence.py"

@@ -14,9 +14,16 @@ executor: slurm
 jobs: 50                      # max concurrent SLURM jobs
 
 # Defaults; individual rules override via their own `resources:` block.
+#
+# NOTE the nested quotes on the string values. Snakemake evaluates each
+# default-resources value as a PYTHON EXPRESSION, so a bare `haining` is an
+# undefined name, not the string "haining". Numbers are unaffected, which is why
+# a dry run shows runtime and mem_mb resolved but slurm_account as <TBD>. Rules
+# that set these in their own `resources:` block pass real Python strings and
+# were never affected -- which is what masked this until the first dry run.
 default-resources:
-  slurm_account: haining
-  slurm_partition: standard
+  slurm_account: "'haining'"
+  slurm_partition: "'standard'"
   runtime: 60                 # minutes
   cpus_per_task: 4
   mem_mb: 8000
