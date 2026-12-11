@@ -263,8 +263,10 @@ rule prepare_model:
             {input.model} {output.prepared} \
             > {log} 2>&1
 
-        # RECORD from {log}: the H256 tautomer/charge state actually assigned.
-        # It changes docking and must appear in the methods, not be left implicit.
+        # RECORD from {log}: the tautomer and charge state assigned to the site
+        # histidine. It is H256 in UniProt numbering, which in THIS entry means
+        # H71 for 1wf0_* models and H256 for 4bs2_* models -- grepping a 1WF0 log
+        # for "256" finds nothing. It changes docking and belongs in the methods.
         """
 
 
