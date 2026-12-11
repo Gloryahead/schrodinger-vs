@@ -87,8 +87,12 @@ receptors:
     role: check
     description: "Solution NMR, tandem RRM1-RRM2 (102-269) + 12-nt UG-rich RNA. No ligand."
     n_models: 20
-    strip_tags: []
-    has_nucleic_acid: true      # RNA 5'-GUGUGAAUGAAU-3' is DELETED during prep; recorded in the manifest
+    # Observed 2026-12-11: chain A is 174 aa and begins GLY SER HIS MET -- a GSHM
+    # remnant of a His-tag/thrombin construct, not part of TDP-43. Far from the RRM2
+    # site at the other end of the chain, so lower risk than the 1WF0 tags, but it is
+    # not protein and should not be modelled as if it were.
+    strip_tags: ["GSHM"]
+    has_nucleic_acid: true      # chain B, 12-nt RNA GUGUG... DELETED during prep; recorded in the manifest
 
 # ---------------------------------------------------------------------------
 # The site. RRM2 fragment-binding site, defined by NMR chemical-shift
