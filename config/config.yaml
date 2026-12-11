@@ -88,8 +88,21 @@ receptors:
     # ACTUAL numbering in the downloaded file, never from the UniProt numbering:
     # deposited constructs renumber freely.
     keep_chains: ["A"]
-    drop_resi_below: UNSET      # first real TDP-43 residue; tag residues sit below it
-    drop_resi_above: UNSET      # last real TDP-43 residue; 0 means "no upper cut"
+    # VERIFIED 2026-12-11 by aligning this entry against 4BS2 chain A, which is in
+    # true UniProt numbering. 1WF0 is NOT: it runs 1..88 with its own numbering.
+    #   RIKEN tags: GSSGSSG at 1-7, SGPSSG at 83-88.
+    #   Real TDP-43: residues 8-82, corresponding to UniProt 193-267.
+    drop_resi_below: 8
+    drop_resi_above: 82
+    uniprot_offset: 185         # local resi + 185 = UniProt resi
+    # Site residues IN THIS ENTRY'S OWN NUMBERING. Residue identities were checked
+    # one by one and read G, E, H, I, S -- matching G245 E246 H256 I257 S258.
+    site_resi_local: [60, 61, 71, 72, 73]
+    # Sequence difference from 4BS2 over the 75-residue overlap: exactly one.
+    # Local residue 15 is G where TDP-43 has E200. Check against UniProt Q13148
+    # before this appears in a methods section. 45 residues from the site in
+    # sequence, so unlikely to line the pocket, but it is a real difference.
+    known_substitutions: ["local_15_G_vs_E200"]
   4BS2:
     role: check
     description: "Solution NMR, tandem RRM1-RRM2 (102-269) + 12-nt UG-rich RNA. No ligand."
@@ -101,8 +114,14 @@ receptors:
     strip_tags: ["GSHM"]
     has_nucleic_acid: true      # chain B, 12-nt RNA GUGUG... DELETED during prep; recorded in the manifest
     keep_chains: ["A"]          # chain B is the 12-nt RNA and is dropped wholesale
-    drop_resi_below: UNSET
-    drop_resi_above: UNSET
+    # VERIFIED 2026-12-11: chain A is in true UniProt numbering. All five site
+    # residues were checked by identity -- 245=G 246=E 256=H 257=I 258=S.
+    # GSHM tag occupies 96-99; real protein starts at 100.
+    drop_resi_below: 100
+    drop_resi_above: 0          # 0 = no upper cut; 269 is the natural C-terminus
+    uniprot_offset: 0
+    site_resi_local: [245, 246, 256, 257, 258]
+    known_substitutions: []
 
 # ---------------------------------------------------------------------------
 # The site. RRM2 fragment-binding site, defined by NMR chemical-shift

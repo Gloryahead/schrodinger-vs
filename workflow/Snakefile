@@ -43,7 +43,7 @@ MODEL_IDS = [f"{pdb.lower()}_m{m:02d}" for pdb, m in MODELS]
 # deliberate tripwire: a wrong boundary silently keeps a cloning tag in the receptor
 # or amputates real protein, and neither shows up as an error later.
 for _pdb, _meta in RECEPTORS.items():
-    for _k in ("keep_chains", "drop_resi_below", "drop_resi_above"):
+    for _k in ("keep_chains", "drop_resi_below", "drop_resi_above", "site_resi_local"):
         if _meta.get(_k, "UNSET") == "UNSET":
             raise RuntimeError(
                 f"config/config.yaml: receptors.{_pdb}.{_k} is UNSET.\n"
@@ -356,7 +356,18 @@ rule site_presence:
         f"{XDISK}/{D['logs']}/site_presence.log",
     params:
         sitemap_dir = f"{XDISK}/{D['sitemap']}",
-        residues    = SITE["residues"],
+        # PER RECEPTOR, not one global list. 1WF0 is numbered 1..88 in its own
+        # scheme; 4BS2 chain A is in UniProt numbering. A single global list of
+        # UniProt residues would match nothing in any 1WF0 model, and the gate
+        # would report "site absent in half the ensemble" -- a false negative
+        # indistinguishable from a real result.
+        residues_by_pdb = {
+            pdb.lower(): meta["site_resi_local"] for pdb, meta in RECEPTORS.items()
+        },
+        offset_by_pdb = {
+            pdb.lower(): meta["uniprot_offset"] for pdb, meta in RECEPTORS.items()
+        },
+        canonical_residues = SITE["residues"],
         min_overlap = config["gate_stage1"]["min_site_residue_overlap"],
         min_frac    = config["gate_stage1"]["min_fraction_models_with_site"],
     resources:

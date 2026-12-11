@@ -50,7 +50,12 @@ def overlap(site_residues: set[int], target_residues: list[int]) -> int:
 
 def main() -> int:
     sitemap_dir = Path(snakemake.params.sitemap_dir)
-    target = list(snakemake.params.residues)
+    # Residue numbering is PER RECEPTOR. 1WF0 uses its own 1..88 scheme; 4BS2 chain A
+    # is in UniProt numbering. Comparing a SiteMap site against the wrong scheme
+    # yields zero overlap, which looks exactly like "no site here".
+    residues_by_pdb = dict(snakemake.params.residues_by_pdb)
+    offset_by_pdb = dict(snakemake.params.offset_by_pdb)
+    canonical = list(snakemake.params.canonical_residues)
     min_overlap = int(snakemake.params.min_overlap)
     min_frac = float(snakemake.params.min_frac)
 
@@ -59,6 +64,14 @@ def main() -> int:
 
     for md in model_dirs:
         model_id = md.name
+        entry = model_id.split("_m")[0]
+        if entry not in residues_by_pdb:
+            raise RuntimeError(
+                f"No site residues configured for entry '{entry}' (model {model_id}). "
+                f"Known entries: {sorted(residues_by_pdb)}. Refusing to score a model "
+                f"against a numbering scheme that was never established for it."
+            )
+        target = residues_by_pdb[entry]
         try:
             sites = parse_sitemap_output(md)
         except NotImplementedError as exc:
@@ -101,7 +114,16 @@ def main() -> int:
     # --- report ---
     with Path(snakemake.output.report).open("w") as fh:
         fh.write("# Stage 1 Gate Report — RRM2 site presence across the NMR ensembles\n\n")
-        fh.write(f"Target site residues: {target}\n\n")
+        fh.write(f"Target site, canonical (UniProt Q13148) numbering: {canonical}\n\n")
+        fh.write("Each entry is scored in **its own deposited numbering**, because the "
+                 "two entries do not share one:\n\n")
+        fh.write("| PDB | site residues as numbered in that entry | offset to UniProt |\n")
+        fh.write("| --- | --- | --- |\n")
+        for pdb in sorted(residues_by_pdb):
+            off = offset_by_pdb.get(pdb, 0)
+            fh.write(f"| {pdb.upper()} | {residues_by_pdb[pdb]} | "
+                     f"{'+' + str(off) if off else 'none (already UniProt)'} |\n")
+        fh.write("\n")
         fh.write(f"- Models examined: **{n_total}**\n")
         fh.write(f"- Models with a SiteMap site overlapping >= {min_overlap} target residues: "
                  f"**{n_present}**\n")
