@@ -34,8 +34,10 @@ env:
   snakemake: snakemake_env
   # Activate with:
   #   eval "$(micromamba shell hook -s bash)" && micromamba activate snakemake_env
-  snakemake_version: null       # FILL IN: decides which profile format applies
-  slurm_executor_plugin: null   # FILL IN: true/false (required by Snakemake 8 profile)
+  snakemake_version: "8.20.7"   # verified 2026-12-11
+  slurm_executor_plugin: true   # verified present 2026-12-11
+  # Snakemake 8 => executor-plugin profile format and the slurm_account /
+  # slurm_partition / runtime / cpus_per_task resource names. Confirmed correct.
 
 # ---------------------------------------------------------------------------
 # Schrodinger. Release pinned; see docs/ENVIRONMENT.md.

@@ -35,11 +35,21 @@ MODELS = [
 ]
 MODEL_IDS = [f"{pdb.lower()}_m{m:02d}" for pdb, m in MODELS]
 
+# Both current receptors are 20-model NMR ensembles. Asserted rather than assumed:
+# rule split_models expands over a single range, so differing counts would silently
+# produce wrong targets.
+_counts = {meta["n_models"] for meta in RECEPTORS.values()}
+assert len(_counts) == 1, f"Receptors have differing n_models {_counts}; split_models needs reworking"
+N_MODELS = _counts.pop()
 
-def module_preamble():
-    """Load the pinned Schrodinger release. Pinned in config, not discovered."""
-    mods = " && ".join(f"module load {m}" for m in config["schrodinger"]["modules"])
-    return f"{mods} && export SCHRODINGER={SCHRO}"
+
+# Loads the pinned Schrodinger release. A module-level STRING, not a function:
+# Snakemake's shell directive formats its template against globals, so a function
+# object would be interpolated as its repr and the command would silently malform.
+MODULE_PREAMBLE = (
+    " && ".join(f"module load {m}" for m in config["schrodinger"]["modules"])
+    + f" && export SCHRODINGER={SCHRO}"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +69,7 @@ rule check_verified:
         touch(f"{XDISK}/{D['verification']}/.gate_ok")
     run:
         if not os.path.exists(VERIFIED):
-            raise WorkflowError(
+            raise RuntimeError(
                 "\n"
                 "Schrodinger tool flags have NOT been verified for this build.\n"
                 "CLAUDE.md section 0 forbids guessing release-specific flags.\n\n"
@@ -80,8 +90,10 @@ rule split_models:
     input:
         pdb = lambda w: f"{XDISK}/{D['structures']}/{w.pdb}.pdb",
     output:
+        # Model count comes from config, not a literal, so it stays correct if a
+        # receptor is swapped for one with a different ensemble size.
         expand(f"{XDISK}/{D['models']}/{{{{pdb}}}}_m{{model:02d}}.pdb",
-               model=range(1, 21)),
+               model=range(1, N_MODELS + 1)),
     params:
         outdir = f"{XDISK}/{D['models']}",
     shell:
@@ -118,7 +130,7 @@ rule prepare_model:
         mem_mb          = 8000,
     shell:
         r"""
-        {module_preamble}
+        {MODULE_PREAMBLE}
         cd $(dirname {output.prepared})
 
         # VERIFY: prepwizard option names and the host/parallelism flag.
@@ -165,7 +177,7 @@ rule sitemap_model:
         mem_mb          = 8000,
     shell:
         r"""
-        {module_preamble}
+        {MODULE_PREAMBLE}
         mkdir -p {params.outdir}
         cd {params.outdir}
 
