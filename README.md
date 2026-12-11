@@ -56,6 +56,10 @@ cd schrodinger-vs
 module load contrib/1.0
 module load xiongr/schrodinger/2025.1
 
+# Existing micromamba env in group space
+eval "$(micromamba shell hook -s bash)"
+micromamba activate snakemake_env
+
 bash scripts/bootstrap_xdisk.sh     # create the /xdisk tree
 bash scripts/fetch_structures.sh    # download 1WF0 and 4BS2 (read-only + checksums)
 ```

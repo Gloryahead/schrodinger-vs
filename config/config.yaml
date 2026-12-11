@@ -25,6 +25,19 @@ dirs:
   scratch:      99_scratch
 
 # ---------------------------------------------------------------------------
+# Snakemake environment (existing micromamba env in group space).
+# NOTE the micromamba root is on /groups, not /xdisk or /home.
+# ---------------------------------------------------------------------------
+env:
+  manager: micromamba
+  root: /groups/haining/maarowosegbe/micromamba
+  snakemake: snakemake_env
+  # Activate with:
+  #   eval "$(micromamba shell hook -s bash)" && micromamba activate snakemake_env
+  snakemake_version: null       # FILL IN: decides which profile format applies
+  slurm_executor_plugin: null   # FILL IN: true/false (required by Snakemake 8 profile)
+
+# ---------------------------------------------------------------------------
 # Schrodinger. Release pinned; see docs/ENVIRONMENT.md.
 # ---------------------------------------------------------------------------
 schrodinger:
